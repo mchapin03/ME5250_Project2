@@ -4,6 +4,7 @@ import scipy as sp
 import numpy as np
 import pyqtgraph as pg
 import time
+import random
 from collections import deque
 
 def FK_RRR(origin, t1, t2, t3, l1, l2, l3):
@@ -21,11 +22,42 @@ def FK_RRR(origin, t1, t2, t3, l1, l2, l3):
 def lerp(start, end, t):
     return start + (end - start)*t
 
+def circ_random_setpoint(r_min, r_max):
+    angle = random.uniform(0, 2*np.pi)
+    magnitude = random.uniform(r_min, r_max)
+    setpoint = (magnitude * np.cos(angle), magnitude * np.sin(angle))
+    return setpoint
+
+def IK_newton(guess, setpoint, lengths):
+    return
+
+# the analytic solution will always have t3 = 0
+def IK_analytic(setpoint, len,up):
+    x, y = setpoint
+    l1,l2,l3 = len
+    D = (x**2+y**2-l1**2-(l2+l3)**2) / (2*l1*(l2+l3))
+
+    t2_up = np.atan2(np.sqrt(1-D**2),D)
+    t2_down = np.atan2(-np.sqrt(1-D**2),D)
+
+    a_up = l1+(l2+l3)*np.cos(t2_up)
+    b_up = (l2 + l3) * np.sin(t2_up)
+    a_down = l1 + (l2 + l3) * np.cos(t2_down)
+    b_down = (l2 + l3) * np.sin(t2_down)
+
+    t1_up = np.atan2(a_up * y - b_up * x, a_up * x + b_up * y)
+    t1_down = np.atan2(a_down * y - b_down * x, a_down * x + b_down * y)
+    if up:
+        return (t1_up, t2_up, 0)
+    else:
+        return (t1_down, t2_down, 0)
+
 if __name__ == "__main__":
     # Setup Conditions
-    origin = np.array((0, 0))
-    lengths = np.array((1, 1, 1))
-    thetas = np.deg2rad((45, 45, 45))
+    origin = np.array([0, 0])
+    lengths = np.array([4, 2, 1])
+    thetas_current = np.deg2rad([45, 45, 45])
+    masses = np.array([3,2,1])
     padding = 0.5
     window = 2
     update_rate = int((1 / 120) * 1000)
@@ -48,7 +80,7 @@ if __name__ == "__main__":
     # qt is stupid and draws from the bottom left corner (xbl, ybl, xrad, yrad)
     r_max = PyQt6.QtWidgets.QGraphicsEllipseItem(-max_reach+origin[0],-max_reach+origin[1], max_reach*2, max_reach*2)
     r_max.setPen(pg.mkPen((0, 0, 0, 100)))
-    r_max.setBrush(pg.mkBrush((100, 180, 255, 84)))
+    r_max.setBrush(pg.mkBrush((168, 197, 255, 84)))
     p1.addItem(r_max)
 
     # Inner Unreachable Area
@@ -57,10 +89,28 @@ if __name__ == "__main__":
     r_min.setBrush(pg.mkBrush((255, 40, 40, 84)))
     p1.addItem(r_min)
 
-    # RRR arm
+    # Arm 1 Reach
+    reach1 = PyQt6.QtWidgets.QGraphicsEllipseItem(0, 0, 0,0)
+    reach1.setPen(pg.mkPen((0, 0, 0, 100)))
+    reach1.setBrush(pg.mkBrush((168, 216, 255, 84)))
+    p1.addItem(reach1)
+
+    # Arm 2 Reach
+    reach2 = PyQt6.QtWidgets.QGraphicsEllipseItem(0, 0, 0, 0)
+    reach2.setPen(pg.mkPen((0, 0, 0, 100)))
+    reach2.setBrush(pg.mkBrush((255, 218, 173, 84)))
+    p1.addItem(reach2)
+
+    # Arm 3 Reach
+    reach3 = PyQt6.QtWidgets.QGraphicsEllipseItem(0, 0, 0, 0)
+    reach3.setPen(pg.mkPen((0, 0, 0, 100)))
+    reach3.setBrush(pg.mkBrush((173, 255, 187, 84)))
+    p1.addItem(reach3)
+
+    # Plot RRR arm
     arm1 = p1.plot([1],[2], pen=pg.mkPen("#4f9df7", width=2), symbol='o', symbolBrush="#4f9df7", symbolPen="#203d5e")
     arm2 = p1.plot([1],[2], pen=pg.mkPen("#f79b4f", width=2), symbol='o', symbolBrush="#f79b4f", symbolPen="#704624")
-    arm3 = p1.plot([1],[2], pen=pg.mkPen("#f74f4f", width=2), symbol='o', symbolBrush="#f74f4f", symbolPen="#701e1e")
+    arm3 = p1.plot([1],[2], pen=pg.mkPen("#4ff76b", width=2), symbol='o', symbolBrush="#4ff76b", symbolPen="#15471e")
     ti = time.perf_counter()
 
     # plot thetas
@@ -70,7 +120,10 @@ if __name__ == "__main__":
 
     trace_t1 = p2.plot(pen=pg.mkPen("#4f9df7", width=1), skipFiniteCheck=True)
     trace_t2 = p3.plot(pen=pg.mkPen("#f79b4f", width=1), skipFiniteCheck=True)
-    trace_t3 = p4.plot(pen=pg.mkPen("#f74f4f", width=1), skipFiniteCheck=True)
+    trace_t3 = p4.plot(pen=pg.mkPen("#4ff76b", width=1), skipFiniteCheck=True)
+
+    # Draw Setpoint
+    s = p1.plot([1],[2], pen=None, symbol="o", symbolSize=9, symbolBrush="#c92629", symbolPen=None)
 
     num_of_steps = 512
     steps = np.linspace(0,2*np.pi,num_of_steps)
@@ -78,34 +131,72 @@ if __name__ == "__main__":
     idx = 0
     counter = 0
     t_hist, t1_hist, t2_hist, t3_hist = [], [], [], []
-    elapsed = 0
+    current_time = 0
     t_prev = 0
     t_init = 0
     init = True
+    setpoint = []
+    nextTrigger = 0
+    destination_time = 0
+    start_time = 0
+    t1_old, t2_old, t3_old = 0,0,0
+    t1_new, t2_new, t3_new = 0,0,0
     def update():
         global idx
-        global thetas
+        global thetas_current
         global counter
         global window
-        global elapsed
+        global current_time
         global t_prev
         global t_init
         global init
-
+        global setpoint
+        global nextTrigger
+        global destination_time
+        global t1_old, t2_old, t3_old
+        global t1_new, t2_new, t3_new
+        global start_time
         if (init):
             init = False
             t_init = time.perf_counter()
+
         # Animation timing
         dt = time.perf_counter() - t_prev
-        elapsed = time.perf_counter() - t_init
+        current_time = time.perf_counter() - t_init
         t_prev = time.perf_counter()
-        thetas = (elapsed, elapsed, elapsed)
-        thetas_deg = np.rad2deg(thetas)
+
+        thetas_deg = np.rad2deg(thetas_current)
+
+        if (current_time >= nextTrigger):
+            nextTrigger = current_time + 2
+            destination_time = current_time + 1
+            start_time = current_time
+            print(f"Current time: {current_time}, Next setpoint at {nextTrigger}, Animation finished at {destination_time}")
+            setpoint = circ_random_setpoint(min_reach, max_reach)
+            print(f"New Setpoint: ({setpoint})")
+            s.setData(np.array([setpoint]))
+            t1_old, t2_old, t3_old = thetas_current
+            # randomly select between 'elbow up' and 'elbow down'
+            if random.uniform(0,1) > 0.5:
+                t1_new, t2_new, t3_new = IK_analytic(setpoint, lengths, True)
+            else:
+                t1_new, t2_new, t3_new = IK_analytic(setpoint, lengths, False)
+            print(f"Analytical IK: {t1_new, t2_new, t3_new}")
+
+        time_fraction = np.clip((current_time - start_time) / (destination_time - start_time), 0, 1)
+        tau = time_fraction
+        eased_time_fraction = tau**3 * (10 - 15*tau +6*tau**2)
+        d1 = (t1_new - t1_old + np.pi) % (2 * np.pi) - np.pi
+        d2 = (t2_new - t2_old + np.pi) % (2 * np.pi) - np.pi
+        d3 = (t3_new - t3_old + np.pi) % (2 * np.pi) - np.pi
+        thetas_current[0] = t1_old + d1 * eased_time_fraction
+        thetas_current[1] = t2_old + d2 * eased_time_fraction
+        thetas_current[2] = t3_old + d3 * eased_time_fraction
 
         # Update values
-        positions = FK_RRR(origin, *thetas, *lengths)
+        positions = FK_RRR(origin, *thetas_current, *lengths)
 
-        t_hist.append(elapsed)
+        t_hist.append(current_time)
         t1_hist.append(thetas_deg[0] % 360)
         t2_hist.append(thetas_deg[1] % 360)
         t3_hist.append(thetas_deg[2] % 360)
@@ -119,13 +210,17 @@ if __name__ == "__main__":
         trace_t2.setData(t_hist, t2_hist, skipFiniteCheck=True)
         trace_t3.setData(t_hist, t3_hist, skipFiniteCheck=True)
 
-        dot_t1.setData([elapsed], [thetas_deg[0] % 360])
-        dot_t2.setData([elapsed], [thetas_deg[1] % 360])
-        dot_t3.setData([elapsed], [thetas_deg[2] % 360])
+        dot_t1.setData([current_time], [thetas_deg[0] % 360])
+        dot_t2.setData([current_time], [thetas_deg[1] % 360])
+        dot_t3.setData([current_time], [thetas_deg[2] % 360])
 
-        p2.setXRange(elapsed - window, elapsed, padding=0.2)
-        p3.setXRange(elapsed - window, elapsed, padding=0.2)
-        p4.setXRange(elapsed - window, elapsed, padding=0.2)
+        p2.setXRange(current_time - window, current_time, padding=0.2)
+        p3.setXRange(current_time - window, current_time, padding=0.2)
+        p4.setXRange(current_time - window, current_time, padding=0.2)
+
+        reach1.setRect(-lengths[0], -lengths[0], 2*lengths[0], 2*lengths[0])
+        reach2.setRect(positions[0][0] - lengths[1], positions[0][1] - lengths[1], 2 * lengths[1], 2 * lengths[1])
+        reach3.setRect(positions[1][0] - lengths[2], positions[1][1] - lengths[2], 2 * lengths[2], 2 * lengths[2])
 
     timer = pg.QtCore.QTimer()
     timer.timeout.connect(update)
