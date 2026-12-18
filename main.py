@@ -9,6 +9,7 @@ import time
 import random
 from collections import deque
 np.set_printoptions(precision=3, suppress=True)
+
 def wrap(theta):
     #returns a value between [-pi,pi)
     return (theta + np.pi) % (2 * np.pi) - np.pi
@@ -62,13 +63,35 @@ def IK_newton(setpoint, guess, lengths, damp_ratio,max_iters):
     for i in range(max_iters):
         err = setpoint - FK_RRR((0,0), t1, t2, t3, l1, l2, l3)[2]
         if np.linalg.norm(err) < epsilon:
-            print(f"Converged in {i} iterations")
+            print(f"Newton - Converged in {i} iterations")
             return wrap(np.array([t1, t2, t3]))
         delta_theta = np.linalg.pinv(tip_jacobian((t1,t2,t3),(l1,l2,l3))) @ err
         t1, t2, t3 = (t1,t2,t3) + damp_ratio*delta_theta
-    print(f"Max iterations reached")
+    print(f"Newton - Max iterations reached")
     return wrap(np.array([t1, t2, t3]))
 
+def IK_FD(setpoint, guess, lengths, masses, max_terations):
+    thetas = np.array(guess)
+    err_prev = 0;
+    dt = 1
+    Kp = 4 * np.eye(2)
+    Kd = 0.1 * np.eye(2)
+    epsilon = 1e-5
+    for i in range(max_terations):
+        err = np.array(setpoint) - np.array(FK_RRR((0,0),*thetas, *lengths)[2])
+        if np.linalg.norm(err) < epsilon:
+            print(f"FD - Converged in {i} iterations")
+            return wrap(thetas)
+        err_dot = (err - err_prev) / dt
+        f = Kp @ err + Kd @ err_dot
+        J = tip_jacobian(thetas, lengths)
+        H = mass_matrix(thetas, lengths, masses)
+        t_ddot = np.linalg.solve(H, J.T @ f)
+        t_dot = 0.5 * t_ddot * dt
+        thetas = thetas + 0.5 * t_dot * dt
+        err_prev = err
+    print(f"FD - Max iterations reached")
+    return wrap(thetas)
 # the analytic solution will always have t3 = 0
 def IK_analytic(setpoint, len, up):
     x, y = setpoint
@@ -95,7 +118,7 @@ if __name__ == "__main__":
     origin = np.array([0, 0])
     lengths = np.array([4, 2, 1])
     thetas_current = np.deg2rad([45, 45, 45])
-    masses = np.array([3,2,1])
+    masses = np.array([0.01,0.1,1])
     padding = 0.5
     window = 2
     update_rate = int((1 / 120) * 1000)
@@ -209,7 +232,7 @@ if __name__ == "__main__":
             nextTrigger = current_time + 2
             destination_time = current_time + 1
             start_time = current_time
-            print(f"Current time: {current_time}, Next setpoint at {nextTrigger}, Animation finished at {destination_time}")
+            # print(f"Current time: {current_time}, Next setpoint at {nextTrigger}, Animation finished at {destination_time}")
             setpoint = circ_random_setpoint(min_reach, max_reach)
             print(f"New Setpoint: ({setpoint})")
             s.setData(np.array([setpoint]))
@@ -219,9 +242,9 @@ if __name__ == "__main__":
                 a = t1_new, t2_new, t3_new = IK_analytic(setpoint, lengths, True)
             else:
                 a = t1_new, t2_new, t3_new = IK_analytic(setpoint, lengths, False)
-            b = IK_newton(setpoint, thetas_current,lengths, 0.80,40)
-
-            t1_new, t2_new, t3_new = b
+            b = IK_newton(setpoint, thetas_current,lengths, 0.80,100)
+            c = IK_FD(setpoint, thetas_current,lengths, masses, 100)
+            t1_new, t2_new, t3_new = c
 
             print(f"Analytical IK: {a}")
             print(f"Newton-Method IK: {b}")
