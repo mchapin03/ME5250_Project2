@@ -8,14 +8,15 @@ import pyqtgraph as pg
 import time
 import random
 from collections import deque
+np.set_printoptions(precision=3, suppress=True)
 def wrap(theta):
     #returns a value between [-pi,pi)
     return (theta + np.pi) % (2 * np.pi) - np.pi
 
 def FK_RRR(origin, t1, t2, t3, l1, l2, l3):
     # Returns joint and tip positions as (x,y) pairs
-    s = lambda x: np.sin(x)
-    c = lambda x: np.cos(x)
+    s = np.sin
+    c = np.cos
     arr = lambda x: np.array(x)
 
     j1 = origin + arr([l1 * c(t1), l1 * s(t1)])
@@ -25,6 +26,7 @@ def FK_RRR(origin, t1, t2, t3, l1, l2, l3):
     return j1, j2, tip
 
 def circ_random_setpoint(r_min, r_max):
+    #returns an (x,y) par randomly distributed in the annulus of min reach and max reach
     angle = random.uniform(0, 2*np.pi)
     magnitude = random.uniform(r_min, r_max)
     setpoint = (magnitude * np.cos(angle), magnitude * np.sin(angle))
@@ -40,7 +42,19 @@ def tip_jacobian(thetas, lengths):
                           [l1*c(t1)+l2*c(t1+t2)+l3*c(t1+t2+t3)   , l2*c(t1+t2)+l3*c(t1+t2+t3)  , l3*c(t1+t2+t3)],])
     return jacobian
 
-def IK_newton(guess, setpoint, lengths, max_iters):
+def mass_matrix(thetas, lengths, masses):
+    l1, l2, l3 = lengths
+    t1, t2, t3 = thetas
+    m1, m2, m3 = masses
+    s, c = np.sin, np.cos
+    J1 = np.array([[-l1*s(t1), 0, 0],
+                   [ l1*c(t1), 0, 0]])
+    J2 = np.array([[-l1*s(t1) - l2*s(t1+t2), -l2*s(t1+t2), 0],
+                   [ l1*c(t1) + l2*c(t1+t2),  l2*c(t1+t2), 0]])
+    J3 = tip_jacobian(thetas, lengths)
+    return m1*J1.T@J1 + m2*J2.T@J2 + m3*J3.T@J3
+
+def IK_newton(setpoint, guess, lengths, damp_ratio,max_iters):
     # returns the newton's method IK solution as an (x,y) pair
     l1, l2, l3 = lengths
     t1,t2,t3 = guess
@@ -48,13 +62,15 @@ def IK_newton(guess, setpoint, lengths, max_iters):
     for i in range(max_iters):
         err = setpoint - FK_RRR((0,0), t1, t2, t3, l1, l2, l3)[2]
         if np.linalg.norm(err) < epsilon:
-            return wrap((t1, t2, t3))
+            print(f"Converged in {i} iterations")
+            return wrap(np.array([t1, t2, t3]))
         delta_theta = np.linalg.pinv(tip_jacobian((t1,t2,t3),(l1,l2,l3))) @ err
-        t1, t2, t3 = (t1,t2,t3) + delta_theta
-    return wrap((t1, t2, t3))
+        t1, t2, t3 = (t1,t2,t3) + damp_ratio*delta_theta
+    print(f"Max iterations reached")
+    return wrap(np.array([t1, t2, t3]))
 
 # the analytic solution will always have t3 = 0
-def IK_analytic(setpoint, len,up):
+def IK_analytic(setpoint, len, up):
     x, y = setpoint
     l1,l2,l3 = len
     D = (x**2+y**2-l1**2-(l2+l3)**2) / (2*l1*(l2+l3))
@@ -130,9 +146,9 @@ if __name__ == "__main__":
     p1.addItem(reach3)
 
     # Plot RRR arm
-    arm1 = p1.plot([1],[2], pen=pg.mkPen("#4f9df7", width=2), symbol='o', symbolBrush="#4f9df7", symbolPen="#203d5e")
-    arm2 = p1.plot([1],[2], pen=pg.mkPen("#f79b4f", width=2), symbol='o', symbolBrush="#f79b4f", symbolPen="#704624")
-    arm3 = p1.plot([1],[2], pen=pg.mkPen("#4ff76b", width=2), symbol='o', symbolBrush="#4ff76b", symbolPen="#15471e")
+    arm1 = p1.plot([1],[2], pen=pg.mkPen("#4f9df7", width=3), symbol='o', symbolBrush="#4f9df7", symbolPen="#203d5e")
+    arm2 = p1.plot([1],[2], pen=pg.mkPen("#f79b4f", width=3), symbol='o', symbolBrush="#f79b4f", symbolPen="#704624")
+    arm3 = p1.plot([1],[2], pen=pg.mkPen("#4ff76b", width=3), symbol='o', symbolBrush="#4ff76b", symbolPen="#15471e")
     ti = time.perf_counter()
 
     # plot thetas
@@ -200,10 +216,16 @@ if __name__ == "__main__":
             t1_old, t2_old, t3_old = thetas_current
             # randomly select between 'elbow up' and 'elbow down'
             if random.uniform(0,1) > 0.5:
-                t1_new, t2_new, t3_new = IK_analytic(setpoint, lengths, True)
+                a = t1_new, t2_new, t3_new = IK_analytic(setpoint, lengths, True)
             else:
-                t1_new, t2_new, t3_new = IK_analytic(setpoint, lengths, False)
-            print(f"Analytical IK: {t1_new, t2_new, t3_new}")
+                a = t1_new, t2_new, t3_new = IK_analytic(setpoint, lengths, False)
+            b = IK_newton(setpoint, thetas_current,lengths, 0.80,40)
+
+            t1_new, t2_new, t3_new = b
+
+            print(f"Analytical IK: {a}")
+            print(f"Newton-Method IK: {b}")
+            print()
 
         time_fraction = np.clip((current_time - start_time) / (destination_time - start_time), 0, 1)
         tau = time_fraction
