@@ -1,3 +1,5 @@
+from pickle import LONG1
+
 import PyQt6
 import sympy as sym
 import scipy as sp
@@ -6,6 +8,9 @@ import pyqtgraph as pg
 import time
 import random
 from collections import deque
+def wrap(theta):
+    #returns a value between [-pi,pi)
+    return (theta + np.pi) % (2 * np.pi) - np.pi
 
 def FK_RRR(origin, t1, t2, t3, l1, l2, l3):
     # Returns joint and tip positions as (x,y) pairs
@@ -19,17 +24,34 @@ def FK_RRR(origin, t1, t2, t3, l1, l2, l3):
 
     return j1, j2, tip
 
-def lerp(start, end, t):
-    return start + (end - start)*t
-
 def circ_random_setpoint(r_min, r_max):
     angle = random.uniform(0, 2*np.pi)
     magnitude = random.uniform(r_min, r_max)
     setpoint = (magnitude * np.cos(angle), magnitude * np.sin(angle))
     return setpoint
 
-def IK_newton(guess, setpoint, lengths):
-    return
+def tip_jacobian(thetas, lengths):
+    # returns the tip jacobian
+    s = lambda x: np.sin(x)
+    c = lambda x: np.cos(x)
+    l1,l2,l3 = lengths
+    t1,t2,t3 = thetas
+    jacobian = np.array([[-(l1*s(t1)+l2*s(t1+t2)+l3*s(t1+t2+t3)), -(l2*s(t1+t2)+l3*s(t1+t2+t3)), -l3*s(t1+t2+t3)],
+                          [l1*c(t1)+l2*c(t1+t2)+l3*c(t1+t2+t3)   , l2*c(t1+t2)+l3*c(t1+t2+t3)  , l3*c(t1+t2+t3)],])
+    return jacobian
+
+def IK_newton(guess, setpoint, lengths, max_iters):
+    # returns the newton's method IK solution as an (x,y) pair
+    l1, l2, l3 = lengths
+    t1,t2,t3 = guess
+    epsilon = 1e-5
+    for i in range(max_iters):
+        err = setpoint - FK_RRR((0,0), t1, t2, t3, l1, l2, l3)[2]
+        if np.linalg.norm(err) < epsilon:
+            return wrap((t1, t2, t3))
+        delta_theta = np.linalg.pinv(tip_jacobian((t1,t2,t3),(l1,l2,l3))) @ err
+        t1, t2, t3 = (t1,t2,t3) + delta_theta
+    return wrap((t1, t2, t3))
 
 # the analytic solution will always have t3 = 0
 def IK_analytic(setpoint, len,up):
@@ -186,9 +208,9 @@ if __name__ == "__main__":
         time_fraction = np.clip((current_time - start_time) / (destination_time - start_time), 0, 1)
         tau = time_fraction
         eased_time_fraction = tau**3 * (10 - 15*tau +6*tau**2)
-        d1 = (t1_new - t1_old + np.pi) % (2 * np.pi) - np.pi
-        d2 = (t2_new - t2_old + np.pi) % (2 * np.pi) - np.pi
-        d3 = (t3_new - t3_old + np.pi) % (2 * np.pi) - np.pi
+        d1 = wrap(t1_new - t1_old)
+        d2 = wrap(t2_new - t2_old)
+        d3 = wrap(t3_new - t3_old)
         thetas_current[0] = t1_old + d1 * eased_time_fraction
         thetas_current[1] = t2_old + d2 * eased_time_fraction
         thetas_current[2] = t3_old + d3 * eased_time_fraction
