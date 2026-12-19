@@ -159,6 +159,7 @@ if __name__ == "__main__":
     thetas_current_fd = np.deg2rad([45, 45, 45])
     thetas_current_newton = np.deg2rad([45, 45, 45])
     thetas_current_jt = np.deg2rad([45, 45, 45])
+    thetas_current_analytic = np.deg2rad([45, 45, 45])
     masses = np.array([0.001,0.001,1])
     padding = 0.5
     window = 2
@@ -221,47 +222,68 @@ if __name__ == "__main__":
         trace_t3_fk = p4.plot(pen=pg.mkPen("#4ff76b", width=1), skipFiniteCheck=True)
 
     if IK_random or IK_path:
+        # Plot Analytic RRR arm
+        arm1_analytic = p1.plot([1], [2], pen=pg.mkPen("#294f77", width=3), symbol='o', symbolBrush="#294f77", symbolPen="#14273b")
+        arm2_analytic = p1.plot([1], [2], pen=pg.mkPen("#4284ca", width=3), symbol='o', symbolBrush="#4284ca", symbolPen="#214265")
+        arm3_analytic = p1.plot([1], [2], pen=pg.mkPen("#7ebeff", width=3), symbol='o', symbolBrush="#7ebeff", symbolPen="#3f5f7f")
+
         # Plot FD RRR arm
-        arm1_fd = p1.plot([1], [2], pen=pg.mkPen("#4f9df7", width=3), symbol='o', symbolBrush="#4f9df7", symbolPen="#203d5e")
-        arm2_fd = p1.plot([1], [2], pen=pg.mkPen("#f79b4f", width=3), symbol='o', symbolBrush="#f79b4f", symbolPen="#704624")
-        arm3_fd = p1.plot([1], [2], pen=pg.mkPen("#4ff76b", width=3), symbol='o', symbolBrush="#4ff76b", symbolPen="#15471e")
+        arm1_fd = p1.plot([1], [2], pen=pg.mkPen("#297732", width=3), symbol='o', symbolBrush="#297732", symbolPen="#143b19")
+        arm2_fd = p1.plot([1], [2], pen=pg.mkPen("#42ca4f", width=3), symbol='o', symbolBrush="#42ca4f", symbolPen="#216527")
+        arm3_fd = p1.plot([1], [2], pen=pg.mkPen("#7fff8c", width=3), symbol='o', symbolBrush="#7fff8c", symbolPen="#3f7f46")
 
         # Plot Newton RRR arm
-        arm1_newton = p1.plot([1],[2], pen=pg.mkPen("#4f81f7", width=3), symbol='o', symbolBrush="#4f81f7", symbolPen="#20335e")
-        arm2_newton = p1.plot([1],[2], pen=pg.mkPen("#f7b74f", width=3), symbol='o', symbolBrush="#f7b74f", symbolPen="#705324")
-        arm3_newton = p1.plot([1],[2], pen=pg.mkPen("#4ff787", width=3), symbol='o', symbolBrush="#4ff787", symbolPen="#154726")
+        arm1_newton = p1.plot([1],[2], pen=pg.mkPen("#775229", width=3), symbol='o', symbolBrush="#775229", symbolPen="#3b2914")
+        arm2_newton = p1.plot([1],[2], pen=pg.mkPen("#ca8742", width=3), symbol='o', symbolBrush="#ca8742", symbolPen="#654321")
+        arm3_newton = p1.plot([1],[2], pen=pg.mkPen("#ffcc84", width=3), symbol='o', symbolBrush="#ffcc84", symbolPen="#7f6642")
 
         # Plot Jacobian Transpose RRR arm
-        arm1_jt = p1.plot([1],[2], pen=pg.mkPen("#4f65f7", width=3), symbol='o', symbolBrush="#4f65f7", symbolPen="#20285e")
-        arm2_jt = p1.plot([1],[2], pen=pg.mkPen("#f7d34f", width=3), symbol='o', symbolBrush="#f7d34f", symbolPen="#705f24")
-        arm3_jt = p1.plot([1],[2], pen=pg.mkPen("#4ff7a3", width=3), symbol='o', symbolBrush="#4ff7a3", symbolPen="#15472f")
+        arm1_jt = p1.plot([1],[2], pen=pg.mkPen("#773f29", width=3), symbol='o', symbolBrush="#773f29", symbolPen="#3b1f14")
+        arm2_jt = p1.plot([1],[2], pen=pg.mkPen("#ca6542", width=3), symbol='o', symbolBrush="#ca6542", symbolPen="#653221")
+        arm3_jt = p1.plot([1],[2], pen=pg.mkPen("#ffaa85", width=3), symbol='o', symbolBrush="#ffaa85", symbolPen="#7f5542")
 
-        # plot thetas
+        # Color key
+        legend = p1.addLegend(offset=(10, 10))
+        legend.addItem(arm2_analytic, "Analytic")
+        legend.addItem(arm2_newton, "Newton")
+        legend.addItem(arm2_fd, "Forward Dynamics")
+        legend.addItem(arm2_jt, "Jacobian Transpose")
+
+        # plot Analytic thetas
+        dot_t1_analytic = p2.plot(pen=None, symbol="o", symbolSize=9, symbolBrush="#ffffff", symbolPen=None)
+        dot_t2_analytic = p3.plot(pen=None, symbol="o", symbolSize=9, symbolBrush="#ffffff", symbolPen=None)
+        dot_t3_analytic = p4.plot(pen=None, symbol="o", symbolSize=9, symbolBrush="#ffffff", symbolPen=None)
+
+        trace_t1_analytic = p2.plot(pen=pg.mkPen("#294f77", width=1), skipFiniteCheck=True)
+        trace_t2_analytic = p3.plot(pen=pg.mkPen("#4284ca", width=1), skipFiniteCheck=True)
+        trace_t3_analytic = p4.plot(pen=pg.mkPen("#7ebeff", width=1), skipFiniteCheck=True)
+
+        # plot FD thetas
         dot_t1_fd = p2.plot(pen=None, symbol="o", symbolSize=9, symbolBrush="#ffffff", symbolPen=None)
         dot_t2_fd = p3.plot(pen=None, symbol="o", symbolSize=9, symbolBrush="#ffffff", symbolPen=None)
         dot_t3_fd = p4.plot(pen=None, symbol="o", symbolSize=9, symbolBrush="#ffffff", symbolPen=None)
 
-        trace_t1_fd = p2.plot(pen=pg.mkPen("#4f9df7", width=1), skipFiniteCheck=True)
-        trace_t2_fd = p3.plot(pen=pg.mkPen("#f79b4f", width=1), skipFiniteCheck=True)
-        trace_t3_fd = p4.plot(pen=pg.mkPen("#4ff76b", width=1), skipFiniteCheck=True)
+        trace_t1_fd = p2.plot(pen=pg.mkPen("#297732", width=1), skipFiniteCheck=True)
+        trace_t2_fd = p3.plot(pen=pg.mkPen("#42ca4f", width=1), skipFiniteCheck=True)
+        trace_t3_fd = p4.plot(pen=pg.mkPen("#7fff8c", width=1), skipFiniteCheck=True)
 
         # plot Newton thetas
         dot_t1_newton = p2.plot(pen=None, symbol="o", symbolSize=9, symbolBrush="#ffffff", symbolPen=None)
         dot_t2_newton = p3.plot(pen=None, symbol="o", symbolSize=9, symbolBrush="#ffffff", symbolPen=None)
         dot_t3_newton = p4.plot(pen=None, symbol="o", symbolSize=9, symbolBrush="#ffffff", symbolPen=None)
 
-        trace_t1_newton = p2.plot(pen=pg.mkPen("#4f81f7", width=1), skipFiniteCheck=True)
-        trace_t2_newton = p3.plot(pen=pg.mkPen("#f7b74f", width=1), skipFiniteCheck=True)
-        trace_t3_newton = p4.plot(pen=pg.mkPen("#4ff787", width=1), skipFiniteCheck=True)
+        trace_t1_newton = p2.plot(pen=pg.mkPen("#775229", width=1), skipFiniteCheck=True)
+        trace_t2_newton = p3.plot(pen=pg.mkPen("#ca8742", width=1), skipFiniteCheck=True)
+        trace_t3_newton = p4.plot(pen=pg.mkPen("#ffcc84", width=1), skipFiniteCheck=True)
 
         # plot Jacobian Transpose thetas
         dot_t1_jt = p2.plot(pen=None, symbol="o", symbolSize=9, symbolBrush="#ffffff", symbolPen=None)
         dot_t2_jt = p3.plot(pen=None, symbol="o", symbolSize=9, symbolBrush="#ffffff", symbolPen=None)
         dot_t3_jt = p4.plot(pen=None, symbol="o", symbolSize=9, symbolBrush="#ffffff", symbolPen=None)
 
-        trace_t1_jt = p2.plot(pen=pg.mkPen("#4f65f7", width=1), skipFiniteCheck=True)
-        trace_t2_jt = p3.plot(pen=pg.mkPen("#f7d34f", width=1), skipFiniteCheck=True)
-        trace_t3_jt = p4.plot(pen=pg.mkPen("#4ff7a3", width=1), skipFiniteCheck=True)
+        trace_t1_jt = p2.plot(pen=pg.mkPen("#773f29", width=1), skipFiniteCheck=True)
+        trace_t2_jt = p3.plot(pen=pg.mkPen("#ca6542", width=1), skipFiniteCheck=True)
+        trace_t3_jt = p4.plot(pen=pg.mkPen("#ffaa85", width=1), skipFiniteCheck=True)
 
         # Draw Setpoint
         s = p1.plot([1],[2], pen=None, symbol="o", symbolSize=9, symbolBrush="#c92629", symbolPen=None)
@@ -271,10 +293,13 @@ if __name__ == "__main__":
     t_hist, t1_hist_fd, t2_hist_fd, t3_hist_fd = [], [], [], []
     t1_hist_newton, t2_hist_newton, t3_hist_newton = [], [], []
     t1_hist_jt, t2_hist_jt, t3_hist_jt = [], [], []
+    t1_hist_analytic, t2_hist_analytic, t3_hist_analytic = [], [], []
     t1_old_newton, t2_old_newton, t3_old_newton = 0,0,0
     t1_new_newton, t2_new_newton, t3_new_newton = 0,0,0
     t1_old_jt, t2_old_jt, t3_old_jt = 0,0,0
     t1_new_jt, t2_new_jt, t3_new_jt = 0,0,0
+    t1_old_analytic, t2_old_analytic, t3_old_analytic = 0,0,0
+    t1_new_analytic, t2_new_analytic, t3_new_analytic = 0,0,0
     t1_old_fd, t2_old_fd, t3_old_fd = 0,0,0
     t1_new_fd, t2_new_fd, t3_new_fd = 0,0,0
     t1_hist_fk = []
@@ -311,6 +336,9 @@ if __name__ == "__main__":
         global t1_new_newton, t2_new_newton, t3_new_newton
         global t1_old_jt, t2_old_jt, t3_old_jt
         global t1_new_jt, t2_new_jt, t3_new_jt
+        global thetas_current_analytic
+        global t1_old_analytic, t2_old_analytic, t3_old_analytic
+        global t1_new_analytic, t2_new_analytic, t3_new_analytic
         if (init):
             init = False
             t_init = time.perf_counter()
@@ -323,6 +351,7 @@ if __name__ == "__main__":
         thetas_deg_fd = np.rad2deg(thetas_current_fd)
         thetas_deg_newton = np.rad2deg(thetas_current_newton)
         thetas_deg_jt = np.rad2deg(thetas_current_jt)
+        thetas_deg_analytic = np.rad2deg(thetas_current_analytic)
 
         if FK:
             t_hist.append(t_now)
@@ -356,6 +385,7 @@ if __name__ == "__main__":
                 t1_old_fd, t2_old_fd, t3_old_fd = thetas_current_fd
                 t1_old_newton, t2_old_newton, t3_old_newton = thetas_current_newton
                 t1_old_jt, t2_old_jt, t3_old_jt = thetas_current_jt
+                t1_old_analytic, t2_old_analytic, t3_old_analytic = thetas_current_analytic
                 # randomly select between 'elbow up' and 'elbow down'
                 if random.uniform(0,1) > 0.5:
                     a = t1_new_fd, t2_new_fd, t3_new_fd = IK_analytic(setpoint, lengths, True)
@@ -367,6 +397,7 @@ if __name__ == "__main__":
                 t1_new_fd, t2_new_fd, t3_new_fd = c
                 t1_new_newton, t2_new_newton, t3_new_newton = b
                 t1_new_jt, t2_new_jt, t3_new_jt = d
+                t1_new_analytic, t2_new_analytic, t3_new_analytic = a
                 print(f"Analytical IK: {a}")
                 print(f"Newton-Method IK: {b}")
                 print(f"Forward Dynamics IK: {c}")
@@ -398,12 +429,20 @@ if __name__ == "__main__":
             thetas_current_jt[1] = t2_old_jt + d2_jt * eased_time_fraction
             thetas_current_jt[2] = t3_old_jt + d3_jt * eased_time_fraction
 
+            d1_analytic = wrap(t1_new_analytic - t1_old_analytic)
+            d2_analytic = wrap(t2_new_analytic - t2_old_analytic)
+            d3_analytic = wrap(t3_new_analytic - t3_old_analytic)
+            thetas_current_analytic[0] = t1_old_analytic + d1_analytic * eased_time_fraction
+            thetas_current_analytic[1] = t2_old_analytic + d2_analytic * eased_time_fraction
+            thetas_current_analytic[2] = t3_old_analytic + d3_analytic * eased_time_fraction
+
             # Update array values
             t_hist.append(t_now)
 
             positions_fd = FK_RRR(origin, *thetas_current_fd, *lengths)
             positions_newton = FK_RRR(origin, *thetas_current_newton, *lengths)
             positions_jt = FK_RRR(origin, *thetas_current_jt, *lengths)
+            positions_analytic = FK_RRR(origin, *thetas_current_analytic, *lengths)
 
             t1_hist_fd.append(thetas_deg_fd[0] % 360)
             t2_hist_fd.append(thetas_deg_fd[1] % 360)
@@ -414,6 +453,9 @@ if __name__ == "__main__":
             t1_hist_jt.append(thetas_deg_jt[0] % 360)
             t2_hist_jt.append(thetas_deg_jt[1] % 360)
             t3_hist_jt.append(thetas_deg_jt[2] % 360)
+            t1_hist_analytic.append(thetas_deg_analytic[0] % 360)
+            t2_hist_analytic.append(thetas_deg_analytic[1] % 360)
+            t3_hist_analytic.append(thetas_deg_analytic[2] % 360)
 
             # update plot
             arm1_fd.setData(*zip(origin, positions_fd[0]))
@@ -425,6 +467,9 @@ if __name__ == "__main__":
             arm1_jt.setData(*zip(origin,positions_jt[0]))
             arm2_jt.setData(*zip(positions_jt[0], positions_jt[1]))
             arm3_jt.setData(*zip(positions_jt[1], positions_jt[2]))
+            arm1_analytic.setData(*zip(origin, positions_analytic[0]))
+            arm2_analytic.setData(*zip(positions_analytic[0], positions_analytic[1]))
+            arm3_analytic.setData(*zip(positions_analytic[1], positions_analytic[2]))
             trace_t1_fd.setData(t_hist, t1_hist_fd, skipFiniteCheck=True)
             trace_t2_fd.setData(t_hist, t2_hist_fd, skipFiniteCheck=True)
             trace_t3_fd.setData(t_hist, t3_hist_fd, skipFiniteCheck=True)
@@ -434,6 +479,9 @@ if __name__ == "__main__":
             trace_t1_jt.setData(t_hist, t1_hist_jt, skipFiniteCheck=True)
             trace_t2_jt.setData(t_hist, t2_hist_jt, skipFiniteCheck=True)
             trace_t3_jt.setData(t_hist, t3_hist_jt, skipFiniteCheck=True)
+            trace_t1_analytic.setData(t_hist, t1_hist_analytic, skipFiniteCheck=True)
+            trace_t2_analytic.setData(t_hist, t2_hist_analytic, skipFiniteCheck=True)
+            trace_t3_analytic.setData(t_hist, t3_hist_analytic, skipFiniteCheck=True)
             dot_t1_fd.setData([t_now], [thetas_deg_fd[0] % 360])
             dot_t2_fd.setData([t_now], [thetas_deg_fd[1] % 360])
             dot_t3_fd.setData([t_now], [thetas_deg_fd[2] % 360])
@@ -443,6 +491,9 @@ if __name__ == "__main__":
             dot_t1_jt.setData([t_now], [thetas_deg_jt[0] % 360])
             dot_t2_jt.setData([t_now], [thetas_deg_jt[1] % 360])
             dot_t3_jt.setData([t_now], [thetas_deg_jt[2] % 360])
+            dot_t1_analytic.setData([t_now], [thetas_deg_analytic[0] % 360])
+            dot_t2_analytic.setData([t_now], [thetas_deg_analytic[1] % 360])
+            dot_t3_analytic.setData([t_now], [thetas_deg_analytic[2] % 360])
 
         p2.setXRange(t_now - window, t_now, padding=0.2)
         p3.setXRange(t_now - window, t_now, padding=0.2)
