@@ -13,6 +13,9 @@ class GraphObject:
         self.th1_hist = []
         self.th2_hist = []
         self.th3_hist = []
+        self.th_start = np.array([0,0,0])
+        self.th_end = np.array([0,0,0])
+        self.th_curr = np.array([0,0,0])
         #HSV must be sent as: hue (0,360), sat (0,1), val (0,1), alpha (0,1)
         self.C1 = pg.hsvColor(HSV[0] / 360.0,         HSV[1], HSV[2] - 0.5, HSV[3])
         self.C2 = pg.hsvColor(HSV[0] / 360.0,         HSV[1],       HSV[2], HSV[3])
@@ -61,6 +64,18 @@ class GraphObject:
 
     def get_plot(self):
         return self.link2
+    def get_start(self):
+        return self.th_start
+    def get_end(self):
+        return self.th_end
+    def get_curr(self):
+        return self.th_curr
+    def set_start(self, val: np.ndarray):
+        self.th_start = val
+    def set_end(self, val: np.ndarray):
+        self.th_end = val
+    def set_curr(self, val: np.ndarray):
+        self.th_curr = val
 
 def wrap(theta):
     #returns a value between [-pi,pi)
@@ -214,11 +229,7 @@ if __name__ == "__main__":
 
     # Setup Conditions
     origin = np.array([0, 0])
-    lengths = np.array([2, 1.5, 1])
-    thetas_current_fd = np.deg2rad([45, 45, 45])
-    thetas_current_newton = np.deg2rad([45, 45, 45])
-    thetas_current_jt = np.deg2rad([45, 45, 45])
-    thetas_current_analytic = np.deg2rad([45, 45, 45])
+    lengths = np.array([1,1,1])
     masses = np.array([0.001,0.001,1])
     padding = 0.5
     window = 2
@@ -280,15 +291,7 @@ if __name__ == "__main__":
         reach3.setBrush(pg.mkBrush((173, 255, 187, 84)))
         p1.addItem(reach3)
 
-        arm1_fk = p1.plot([1], [2], pen=pg.mkPen("#4f9df7", width=3), symbol='o', symbolBrush="#4f9df7", symbolPen="#203d5e")
-        arm2_fk= p1.plot([1], [2], pen=pg.mkPen("#f79b4f", width=3), symbol='o', symbolBrush="#f79b4f", symbolPen="#704624")
-        arm3_fk = p1.plot([1], [2], pen=pg.mkPen("#4ff76b", width=3), symbol='o', symbolBrush="#4ff76b", symbolPen="#15471e")
-        dot_t1_fk = p2.plot(pen=None, symbol="o", symbolSize=9, symbolBrush="#ffffff", symbolPen=None)
-        dot_t2_fk = p3.plot(pen=None, symbol="o", symbolSize=9, symbolBrush="#ffffff", symbolPen=None)
-        dot_t3_fk = p4.plot(pen=None, symbol="o", symbolSize=9, symbolBrush="#ffffff", symbolPen=None)
-        trace_t1_fk = p2.plot(pen=pg.mkPen("#4f9df7", width=1), skipFiniteCheck=True)
-        trace_t2_fk = p3.plot(pen=pg.mkPen("#f79b4f", width=1), skipFiniteCheck=True)
-        trace_t3_fk = p4.plot(pen=pg.mkPen("#4ff76b", width=1), skipFiniteCheck=True)
+        forward = GraphObject([0,0.667,1,1])
 
     if IK_random or IK_path:
 
@@ -303,25 +306,13 @@ if __name__ == "__main__":
         legend.addItem(FD_alg.get_plot(), "Forward Dynamics")
         legend.addItem(JT_alg.get_plot(), "Jacobian Transpose")
 
-
         # Draw Setpoint
         s = p1.plot([1],[2], pen=None, symbol="o", symbolSize=9, symbolBrush="#c92629", symbolPen=None)
-
 
     thetas_fk = []
     t_hist = []
 
-    t1_old_newton, t2_old_newton, t3_old_newton = 0,0,0
-    t1_new_newton, t2_new_newton, t3_new_newton = 0,0,0
-    t1_old_jt, t2_old_jt, t3_old_jt = 0,0,0
-    t1_new_jt, t2_new_jt, t3_new_jt = 0,0,0
-    t1_old_analytic, t2_old_analytic, t3_old_analytic = 0,0,0
-    t1_new_analytic, t2_new_analytic, t3_new_analytic = 0,0,0
-    t1_old_fd, t2_old_fd, t3_old_fd = 0,0,0
-    t1_new_fd, t2_new_fd, t3_new_fd = 0,0,0
-    t1_hist_fk = []
-    t2_hist_fk = []
-    t3_hist_fk = []
+
     t_now = 0
     t_prev = 0
     t_init = 0
@@ -333,8 +324,6 @@ if __name__ == "__main__":
     idx = 0
     def update():
         global idx
-        global thetas_current_fd
-        global counter
         global window
         global t_now
         global t_prev
@@ -343,19 +332,7 @@ if __name__ == "__main__":
         global setpoint
         global nextTrigger
         global destination_time
-        global t1_old_fd, t2_old_fd, t3_old_fd
-        global t1_new_fd, t2_new_fd, t3_new_fd
         global start_time
-        global thetas_fk
-        global thetas_current_newton
-        global thetas_current_jt
-        global t1_old_newton, t2_old_newton, t3_old_newton
-        global t1_new_newton, t2_new_newton, t3_new_newton
-        global t1_old_jt, t2_old_jt, t3_old_jt
-        global t1_new_jt, t2_new_jt, t3_new_jt
-        global thetas_current_analytic
-        global t1_old_analytic, t2_old_analytic, t3_old_analytic
-        global t1_new_analytic, t2_new_analytic, t3_new_analytic
         if (init):
             init = False
             t_init = time.perf_counter()
@@ -369,24 +346,20 @@ if __name__ == "__main__":
             t_hist.append(t_now)
             thetas_fk = np.array((t_now*3,t_now*2,t_now))
             thetas_deg_fk = np.rad2deg(thetas_fk)
-            positions_fk = FK_RRR(origin, *thetas_fk, *lengths)
+            forward.set_curr(FK_RRR(origin, *thetas_fk, *lengths))
             t1_hist_fk.append(thetas_deg_fk[0] % 360)
             t2_hist_fk.append(thetas_deg_fk[1] % 360)
             t3_hist_fk.append(thetas_deg_fk[2] % 360)
             reach1.setRect(-lengths[0], -lengths[0], 2 * lengths[0], 2 * lengths[0])
-            reach2.setRect(positions_fk[0][0] - lengths[1], positions_fk[0][1] - lengths[1], 2 * lengths[1], 2 * lengths[1])
-            reach3.setRect(positions_fk[1][0] - lengths[2], positions_fk[1][1] - lengths[2], 2 * lengths[2], 2 * lengths[2])
-            arm1_fk.setData(*zip(origin, positions_fk[0]))
-            arm2_fk.setData(*zip(positions_fk[0], positions_fk[1]))
-            arm3_fk.setData(*zip(positions_fk[1], positions_fk[2]))
-            trace_t1_fk.setData(t_hist, t1_hist_fk, skipFiniteCheck=True)
-            trace_t2_fk.setData(t_hist, t2_hist_fk, skipFiniteCheck=True)
-            trace_t3_fk.setData(t_hist, t3_hist_fk, skipFiniteCheck=True)
-            dot_t1_fk.setData([t_now], [thetas_deg_fk[0] % 360])
-            dot_t2_fk.setData([t_now], [thetas_deg_fk[1] % 360])
-            dot_t3_fk.setData([t_now], [thetas_deg_fk[2] % 360])
+            reach2.setRect(forward.get_curr()[0][0] - lengths[1], forward.get_curr()[0][1] - lengths[1], 2 * lengths[1], 2 * lengths[1])
+            reach3.setRect(forward.get_curr[1][0] - lengths[2], forward.get_curr()[1][1] - lengths[2], 2 * lengths[2], 2 * lengths[2])
+
+            positions_analytic = FK_RRR(origin, *analytic_alg.get_curr(), *lengths)
+
+            # update plot
+            analytic_alg.update_values(t_hist, t_now, positions_analytic, analytic_alg.get_curr())
         if IK_random or IK_path:
-            if (t_now >= nextTrigger):
+            if t_now >= nextTrigger:
                 if IK_random:
                     nextTrigger = t_now + 2
                     destination_time = t_now + 1
@@ -403,22 +376,24 @@ if __name__ == "__main__":
                     idx += 1
                 print(f"New Setpoint: ({setpoint})")
                 s.setData(np.array([setpoint]))
-                t1_old_fd, t2_old_fd, t3_old_fd = thetas_current_fd
-                t1_old_newton, t2_old_newton, t3_old_newton = thetas_current_newton
-                t1_old_jt, t2_old_jt, t3_old_jt = thetas_current_jt
-                t1_old_analytic, t2_old_analytic, t3_old_analytic = thetas_current_analytic
+                FD_alg.set_start(FD_alg.get_curr())
+                newton_alg.set_start(newton_alg.get_curr())
+                JT_alg.set_start(JT_alg.get_curr())
+                analytic_alg.set_start(analytic_alg.get_curr())
                 # randomly select between 'elbow up' and 'elbow down'
                 if IK_random and random.uniform(0,1) > 0.5:
                     a = t1_new_fd, t2_new_fd, t3_new_fd = IK_analytic(setpoint, lengths, True)
                 else:
                     a = t1_new_fd, t2_new_fd, t3_new_fd = IK_analytic(setpoint, lengths, False)
-                b = IK_newton(setpoint, thetas_current_newton, lengths, 0.80, 400)
-                c = IK_FD(setpoint, thetas_current_fd, lengths, masses, 400)
-                d = IK_Jac_Transpose(setpoint, thetas_current_jt, lengths, 400)
-                t1_new_fd, t2_new_fd, t3_new_fd = c
-                t1_new_newton, t2_new_newton, t3_new_newton = b
-                t1_new_jt, t2_new_jt, t3_new_jt = d
-                t1_new_analytic, t2_new_analytic, t3_new_analytic = a
+                b = IK_newton(setpoint, newton_alg.get_curr(), lengths, 0.80, 400)
+                c = IK_FD(setpoint, FD_alg.get_curr(), lengths, masses, 400)
+                d = IK_Jac_Transpose(setpoint, JT_alg.get_curr(), lengths, 400)
+
+                analytic_alg.set_end(a)
+                newton_alg.set_end(b)
+                FD_alg.set_end(c)
+                JT_alg.set_end(d)
+
                 print(f"Analytical IK: {a}")
                 print(f"Newton-Method IK: {b}")
                 print(f"Forward Dynamics IK: {c}")
@@ -433,50 +408,17 @@ if __name__ == "__main__":
                 tau = time_fraction
                 eased_time_fraction = tau**3 * (10 - 15*tau +6*tau**2)
 
-            def blend(a, b, alpha):
-                return
-            d1_fd = wrap(t1_new_fd - t1_old_fd)
-            d2_fd = wrap(t2_new_fd - t2_old_fd)
-            d3_fd = wrap(t3_new_fd - t3_old_fd)
-            thetas_current_fd[0] = t1_old_fd + d1_fd * eased_time_fraction
-            thetas_current_fd[1] = t2_old_fd + d2_fd * eased_time_fraction
-            thetas_current_fd[2] = t3_old_fd + d3_fd * eased_time_fraction
-
-            d1_newton = wrap(t1_new_newton - t1_old_newton)
-            d2_newton = wrap(t2_new_newton - t2_old_newton)
-            d3_newton = wrap(t3_new_newton - t3_old_newton)
-            thetas_current_newton[0] = t1_old_newton + d1_newton * eased_time_fraction
-            thetas_current_newton[1] = t2_old_newton + d2_newton * eased_time_fraction
-            thetas_current_newton[2] = t3_old_newton + d3_newton * eased_time_fraction
-
-            d1_jt = wrap(t1_new_jt - t1_old_jt)
-            d2_jt = wrap(t2_new_jt - t2_old_jt)
-            d3_jt = wrap(t3_new_jt - t3_old_jt)
-            thetas_current_jt[0] = t1_old_jt + d1_jt * eased_time_fraction
-            thetas_current_jt[1] = t2_old_jt + d2_jt * eased_time_fraction
-            thetas_current_jt[2] = t3_old_jt + d3_jt * eased_time_fraction
-
-            d1_analytic = wrap(t1_new_analytic - t1_old_analytic)
-            d2_analytic = wrap(t2_new_analytic - t2_old_analytic)
-            d3_analytic = wrap(t3_new_analytic - t3_old_analytic)
-            thetas_current_analytic[0] = t1_old_analytic + d1_analytic * eased_time_fraction
-            thetas_current_analytic[1] = t2_old_analytic + d2_analytic * eased_time_fraction
-            thetas_current_analytic[2] = t3_old_analytic + d3_analytic * eased_time_fraction
+            def blend(start, end, alpha):
+                delta = wrap(end-start)
+                return start + delta * alpha
 
             # Update array values
             t_hist.append(t_now)
+            for plots in (FD_alg,newton_alg,JT_alg,analytic_alg):
+                plots.set_curr(blend(plots.get_start(), plots.get_end(), eased_time_fraction))
+                pos = FK_RRR(origin, *plots.get_curr(), *lengths)
+                plots.update_values(t_hist, t_now, pos, plots.get_curr())
 
-
-            positions_fd = FK_RRR(origin, *thetas_current_fd, *lengths)
-            positions_newton = FK_RRR(origin, *thetas_current_newton, *lengths)
-            positions_jt = FK_RRR(origin, *thetas_current_jt, *lengths)
-            positions_analytic = FK_RRR(origin, *thetas_current_analytic, *lengths)
-
-            # update plot
-            analytic_alg.update_values(t_hist, t_now, positions_analytic,thetas_current_analytic)
-            newton_alg.update_values(t_hist, t_now, positions_newton, thetas_current_newton)
-            FD_alg.update_values(t_hist, t_now, positions_fd, thetas_current_fd)
-            JT_alg.update_values(t_hist, t_now, positions_jt, thetas_current_jt)
 
         p2.setXRange(t_now - window, t_now, padding=0.2)
         p3.setXRange(t_now - window, t_now, padding=0.2)
