@@ -70,6 +70,16 @@ def IK_newton(setpoint, guess, lengths, damp_ratio,max_iters):
     print(f"Newton - Max iterations reached")
     return wrap(np.array([t1, t2, t3]))
 
+def square_points(x, y, L, N):
+    # Returns N points evenly distributed on a square with side length L and center (x,y)
+    t = np.arange(N) * 4 / N
+    side, f = np.divmod(t, 1)
+    side = side.astype(int)
+    h = L / 2
+    c = np.array([[-h, -h], [h, -h], [h, h], [-h, h]])   # corners, CCW
+    pts = c[side] + f[:, None] * (c[(side + 1) % 4] - c[side])
+    return pts + [x, y]
+
 def IK_FD(setpoint, guess, lengths, masses, max_terations):
     ti = time.perf_counter()
     thetas = np.array(guess)
@@ -166,7 +176,8 @@ if __name__ == "__main__":
     update_rate = int((1 / 120) * 1000)
     max_reach = sum(lengths)
     min_reach = max(0, 2*max(lengths)-max_reach)
-
+    num_points = 64
+    setpoints_array = square_points(0,0,sum(lengths),num_points)
     # Define plots
     win = pg.GraphicsLayoutWidget(show=True)
     p1 = win.addPlot(row=0, col=0, rowspan=3)
@@ -313,7 +324,7 @@ if __name__ == "__main__":
     nextTrigger = 0
     destination_time = 0
     start_time = 0
-
+    idx = 0
     def update():
         global idx
         global thetas_current_fd
@@ -375,11 +386,20 @@ if __name__ == "__main__":
             dot_t3_fk.setData([t_now], [thetas_deg_fk[2] % 360])
         if IK_random or IK_path:
             if (t_now >= nextTrigger):
-                nextTrigger = t_now + 2
-                destination_time = t_now + 1
-                start_time = t_now
-                # print(f"Current time: {current_time}, Next setpoint at {nextTrigger}, Animation finished at {destination_time}")
-                setpoint = circ_random_setpoint(min_reach, max_reach)
+                if IK_random:
+                    nextTrigger = t_now + 2
+                    destination_time = t_now + 1
+                    start_time = t_now
+                    # print(f"Current time: {current_time}, Next setpoint at {nextTrigger}, Animation finished at {destination_time}")
+                    setpoint = circ_random_setpoint(min_reach, max_reach)
+
+                if IK_path:
+                    nextTrigger = t_now + 0.1
+                    destination_time = nextTrigger
+                    start_time = t_now
+                    # print(f"Current time: {current_time}, Next setpoint at {nextTrigger}, Animation finished at {destination_time}")
+                    setpoint = setpoints_array[idx%num_points]
+                    idx += 1
                 print(f"New Setpoint: ({setpoint})")
                 s.setData(np.array([setpoint]))
                 t1_old_fd, t2_old_fd, t3_old_fd = thetas_current_fd
@@ -387,7 +407,7 @@ if __name__ == "__main__":
                 t1_old_jt, t2_old_jt, t3_old_jt = thetas_current_jt
                 t1_old_analytic, t2_old_analytic, t3_old_analytic = thetas_current_analytic
                 # randomly select between 'elbow up' and 'elbow down'
-                if random.uniform(0,1) > 0.5:
+                if IK_random and random.uniform(0,1) > 0.5:
                     a = t1_new_fd, t2_new_fd, t3_new_fd = IK_analytic(setpoint, lengths, True)
                 else:
                     a = t1_new_fd, t2_new_fd, t3_new_fd = IK_analytic(setpoint, lengths, False)
@@ -405,9 +425,13 @@ if __name__ == "__main__":
                 print()
 
             # Ease thetas between setpoints
+
             time_fraction = np.clip((t_now - start_time) / (destination_time - start_time), 0, 1)
-            tau = time_fraction
-            eased_time_fraction = tau**3 * (10 - 15*tau +6*tau**2)
+            if IK_path:
+                eased_time_fraction = time_fraction
+            if IK_random:
+                tau = time_fraction
+                eased_time_fraction = tau**3 * (10 - 15*tau +6*tau**2)
             d1_fd = wrap(t1_new_fd - t1_old_fd)
             d2_fd = wrap(t2_new_fd - t2_old_fd)
             d3_fd = wrap(t3_new_fd - t3_old_fd)
