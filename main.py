@@ -157,12 +157,7 @@ if __name__ == "__main__":
     IK_random = args.mode == "IK_random"
     IK_path = args.mode == "IK_path"
 
-    if FK:
-        print("FK Demo")
-    if IK_random:
-        print("IK Random Setpoint Demo")
-    if IK_path:
-        print("IK Path following Demo")
+
     # Setup Conditions
     origin = np.array([0, 0])
     lengths = np.array([3, 2, 1])
@@ -179,7 +174,16 @@ if __name__ == "__main__":
     num_points = 64
     setpoints_array = square_points(0,0,sum(lengths),num_points)
     # Define plots
-    win = pg.GraphicsLayoutWidget(show=True)
+    win = pg.GraphicsLayoutWidget(show=True,size=(1600, 900))
+    if FK:
+        print("FK Demo")
+        win.setWindowTitle("FK Demo")
+    if IK_random:
+        print("IK Random Setpoint Demo")
+        win.setWindowTitle("IK Random Setpoint Demo")
+    if IK_path:
+        print("IK Path following Demo")
+        win.setWindowTitle("IK Path following Demo")
     p1 = win.addPlot(row=0, col=0, rowspan=3)
     p2 = win.addPlot(row=0, col=1)
     p3 = win.addPlot(row=1, col=1)
