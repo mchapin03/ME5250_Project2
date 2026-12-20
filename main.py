@@ -6,16 +6,19 @@ import pyqtgraph as pg
 import time
 import random
 import argparse
+from collections import deque
 np.set_printoptions(precision=3, suppress=True)
-
+pg.setConfigOptions(antialias=True)
 class GraphObject:
     def __init__(self, HSV: list):
-        self.th1_hist = []
-        self.th2_hist = []
-        self.th3_hist = []
-        self.th_start = np.array([0,0,0])
-        self.th_end = np.array([0,0,0])
-        self.th_curr = np.array([0,0,0])
+        hist_len = int(1.1 * window * 1000 / update_rate)
+        self.th1_hist = deque(maxlen=hist_len)
+        self.th2_hist = deque(maxlen=hist_len)
+        self.th3_hist = deque(maxlen=hist_len)
+        pi = np.pi
+        self.th_start = np.random.uniform(0, 2*pi,3)
+        self.th_end = np.random.uniform(0, 2*pi,3)
+        self.th_curr = np.random.uniform(0, 2*pi,3)
         #HSV must be sent as: hue (0,360), sat (0,1), val (0,1), alpha (0,1)
         self.C1 = pg.hsvColor(HSV[0] / 360.0,         HSV[1], HSV[2] - 0.5, HSV[3])
         self.C2 = pg.hsvColor(HSV[0] / 360.0,         HSV[1],       HSV[2], HSV[3])
@@ -35,18 +38,20 @@ class GraphObject:
         self.dot_t1 = p2.plot(pen=None, symbol="o", symbolSize=9, symbolBrush=pg.mkBrush(self.C1), symbolPen=None)
         self.dot_t2 = p3.plot(pen=None, symbol="o", symbolSize=9, symbolBrush=pg.mkBrush(self.C2), symbolPen=None)
         self.dot_t3 = p4.plot(pen=None, symbol="o", symbolSize=9, symbolBrush=pg.mkBrush(self.C3), symbolPen=None)
-        self.trace_t1 = p2.plot(pen=pg.mkPen(self.C1, width=1), skipFiniteCheck=True)
-        self.trace_t2 = p3.plot(pen=pg.mkPen(self.C2, width=1), skipFiniteCheck=True)
-        self.trace_t3 = p4.plot(pen=pg.mkPen(self.C3, width=1), skipFiniteCheck=True)
+        self.trace_t1 = p2.plot(pen=pg.mkPen(self.C1, width=2), skipFiniteCheck=True)
+        self.trace_t2 = p3.plot(pen=pg.mkPen(self.C2, width=2), skipFiniteCheck=True)
+        self.trace_t3 = p4.plot(pen=pg.mkPen(self.C3, width=2), skipFiniteCheck=True)
         print(f"setup plot")
 
     def update_values(self, t_hist: np.ndarray, t_now: np.float64, pos: np.ndarray, thetas: np.ndarray):
         # Update link positions
         origin = (0,0)
         thetas = np.rad2deg(thetas) % 360 # wraps to [0,360)
+
         self.th1_hist.append(thetas[0])
         self.th2_hist.append(thetas[1])
         self.th3_hist.append(thetas[2])
+
 
         self.link1.setData(*zip(origin, pos[0]))
         self.link2.setData(*zip(pos[0], pos[1]))
@@ -199,7 +204,7 @@ def IK_analytic(setpoint, len, up):
     x, y = setpoint
     l1,l2,l3 = len
     D = (x**2+y**2-l1**2-(l2+l3)**2) / (2*l1*(l2+l3))
-
+    D = np.clip(D, -1.0, 1.0) # prevent sqrt(negative)
     t2_up = np.atan2(np.sqrt(1-D**2),D)
     t2_down = np.atan2(-np.sqrt(1-D**2),D)
 
@@ -295,10 +300,10 @@ if __name__ == "__main__":
 
     if IK_random or IK_path:
 
-        analytic_alg = GraphObject([0,0.667,1,1])
-        newton_alg = GraphObject([100, 0.667, 1, 1])
-        FD_alg = GraphObject([200, 0.667, 1, 1])
-        JT_alg = GraphObject([300, 0.667, 1, 1])
+        analytic_alg = GraphObject([200,0.667,1,1])
+        newton_alg = GraphObject([30, 0.667, 1, 1])
+        FD_alg = GraphObject([0, 0.667, 1, 1])
+        JT_alg = GraphObject([138, 0.667, 1, 1])
         # Color key
         legend = p1.addLegend(offset=(10, 10))
         legend.addItem(analytic_alg.get_plot(), "Analytic")
@@ -310,7 +315,8 @@ if __name__ == "__main__":
         s = p1.plot([1],[2], pen=None, symbol="o", symbolSize=9, symbolBrush="#c92629", symbolPen=None)
 
     thetas_fk = []
-    t_hist = []
+    hist_len = int(1.1 * window * 1000 / update_rate)
+    t_hist = deque(maxlen=hist_len)
 
 
     t_now = 0
@@ -397,16 +403,15 @@ if __name__ == "__main__":
                 print(f"Analytical IK: {a}")
                 print(f"Newton-Method IK: {b}")
                 print(f"Forward Dynamics IK: {c}")
-                print(f"Jacobian Transpose IK: {d}")
-                print()
+                print(f"Jacobian Transpose IK: {d}\n")
 
-            # Ease thetas between setpoints
+            # Interpolate thetas between setpoints
             time_fraction = np.clip((t_now - start_time) / (destination_time - start_time), 0, 1)
             if IK_path:
                 eased_time_fraction = time_fraction
             if IK_random:
                 tau = time_fraction
-                eased_time_fraction = tau**3 * (10 - 15*tau +6*tau**2)
+                eased_time_fraction = 126*tau**5 - 420*tau**6 + 540*tau**7 - 315*tau**8 + 70*tau**9
 
             def blend(start, end, alpha):
                 delta = wrap(end-start)
@@ -418,7 +423,6 @@ if __name__ == "__main__":
                 plots.set_curr(blend(plots.get_start(), plots.get_end(), eased_time_fraction))
                 pos = FK_RRR(origin, *plots.get_curr(), *lengths)
                 plots.update_values(t_hist, t_now, pos, plots.get_curr())
-
 
         p2.setXRange(t_now - window, t_now, padding=0.2)
         p3.setXRange(t_now - window, t_now, padding=0.2)
