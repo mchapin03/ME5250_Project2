@@ -15,10 +15,9 @@ class GraphObject:
         self.th1_hist = deque(maxlen=hist_len)
         self.th2_hist = deque(maxlen=hist_len)
         self.th3_hist = deque(maxlen=hist_len)
-        pi = np.pi
-        self.th_start = np.random.uniform(0, 2*pi,3)
-        self.th_end = np.random.uniform(0, 2*pi,3)
-        self.th_curr = np.random.uniform(0, 2*pi,3)
+        self.th_start = np.random.uniform(0, 2*np.pi,3)
+        self.th_end = np.random.uniform(0, 2*np.pi,3)
+        self.th_curr = np.random.uniform(0, 2*np.pi,3)
         #HSV must be sent as: hue (0,360), sat (0,1), val (0,1), alpha (0,1)
         self.C1 = pg.hsvColor(HSV[0] / 360.0,         HSV[1], HSV[2] - 0.5, HSV[3])
         self.C2 = pg.hsvColor(HSV[0] / 360.0,         HSV[1],       HSV[2], HSV[3])
@@ -52,17 +51,14 @@ class GraphObject:
         self.th2_hist.append(thetas[1])
         self.th3_hist.append(thetas[2])
 
-
         self.link1.setData(*zip(origin, pos[0]))
         self.link2.setData(*zip(pos[0], pos[1]))
         self.link3.setData(*zip(pos[1], pos[2]))
 
-        # Traces
         self.trace_t1.setData(t_hist, self.th1_hist, skipFiniteCheck=True)
         self.trace_t2.setData(t_hist, self.th2_hist, skipFiniteCheck=True)
         self.trace_t3.setData(t_hist, self.th3_hist, skipFiniteCheck=True)
 
-        # Dots
         self.dot_t1.setData([t_now], [thetas[0] % 360])
         self.dot_t2.setData([t_now], [thetas[1] % 360])
         self.dot_t3.setData([t_now], [thetas[2] % 360])
@@ -128,7 +124,7 @@ def mass_matrix(thetas, lengths, masses):
     return m1*J1.T@J1 + m2*J2.T@J2 + m3*J3.T@J3
 
 def IK_newton(setpoint, guess, lengths, damp_ratio,max_iters):
-    # returns the newton's method IK solution as an (x,y) pair
+    # returns angles t1, t2, t3 to reach the setpoint (x,y)
     ti = time.perf_counter()
     l1, l2, l3 = lengths
     t1,t2,t3 = guess
@@ -198,47 +194,57 @@ def IK_Jac_Transpose(setpoint, guess, lengths, max_iters):
     print(f"Jac_Transpose - Max iterations reached")
     return wrap(np.array([t1, t2, t3]))
 
-# the analytic solution will always have t3 = 0
 def IK_analytic(setpoint, len, up):
     ti = time.perf_counter()
     x, y = setpoint
-    l1,l2,l3 = len
-    D = (x**2+y**2-l1**2-(l2+l3)**2) / (2*l1*(l2+l3))
-    D = np.clip(D, -1.0, 1.0) # prevent sqrt(negative)
-    t2_up = np.atan2(np.sqrt(1-D**2),D)
-    t2_down = np.atan2(-np.sqrt(1-D**2),D)
+    phi = np.arctan2(y, x)
+    l1, l2, l3 = len
+    xw = x - l3 * np.cos(phi)
+    yw = y - l3 * np.sin(phi)
 
-    a_up = l1+(l2+l3)*np.cos(t2_up)
-    b_up = (l2 + l3) * np.sin(t2_up)
-    a_down = l1 + (l2 + l3) * np.cos(t2_down)
-    b_down = (l2 + l3) * np.sin(t2_down)
+    D = (xw**2 + yw**2 - l1**2 - l2**2) / (2 * l1 * l2)
+    if abs(D) > 1.0:
+        D = np.clip(D, -1.0, 1.0)  # prevent sqrt(negative)
+    t2_up = np.atan2(np.sqrt(1 - D**2), D)
+    t2_down = np.atan2(-np.sqrt(1 - D**2), D)
 
-    t1_up = np.atan2(a_up * y - b_up * x, a_up * x + b_up * y)
-    t1_down = np.atan2(a_down * y - b_down * x, a_down * x + b_down * y)
+    a_up = l1 + l2 * np.cos(t2_up)
+    b_up = l2 * np.sin(t2_up)
+    a_down = l1 + l2 * np.cos(t2_down)
+    b_down = l2 * np.sin(t2_down)
+
+    t1_up = np.atan2(a_up * yw - b_up * xw, a_up * xw + b_up * yw)
+    t1_down = np.atan2(a_down * yw - b_down * xw, a_down * xw + b_down * yw)
+
+    t3_up = phi - t1_up - t2_up
+    t3_up = np.atan2(np.sin(t3_up), np.cos(t3_up))
+    t3_down = phi - t1_down - t2_down
+    t3_down = np.atan2(np.sin(t3_down), np.cos(t3_down))
+
     tf = time.perf_counter()
     print(f"Analytic - Computed in {(tf-ti)*1000:.3f} ms.")
     if up:
-        return np.array((t1_up, t2_up, 0))
+        return np.array((t1_up, t2_up, t3_up))
     else:
-        return np.array((t1_down, t2_down, 0))
+        return np.array((t1_down, t2_down, t3_down))
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="RRR arm kinematics demo")
-    parser.add_argument("--mode", choices=["FK", "IK_random", "IK_path"], default="IK_random",
+    parser.add_argument("--mode", choices=["FK", "IK_random", "IK_path", "IK_drag"], default="IK_random",
                         help="which demo to run")
     args = parser.parse_args()
     FK = args.mode == "FK"
     IK_random = args.mode == "IK_random"
     IK_path = args.mode == "IK_path"
-
+    IK_drag = args.mode == "IK_drag"
 
     # Setup Conditions
     origin = np.array([0, 0])
-    lengths = np.array([1,1,1])
+    lengths = np.array([4,2,1])
     masses = np.array([0.001,0.001,1])
     padding = 0.5
     window = 2
-    update_rate = int((1 / 120) * 1000)
+    update_rate = int((1 / 250) * 1000)
     max_reach = sum(lengths)
     min_reach = max(0, 2*max(lengths)-max_reach)
     num_points = 64
@@ -264,42 +270,30 @@ if __name__ == "__main__":
     p3.setRange(yRange=(0,360))
     p4.setRange(yRange=(0,360))
 
+    def create_circle(center, rad, col_edge, col_in):
+        # qt is stupid and draws from the bottom left corner (xbl, ybl, xrad, yrad)
+        x, y = center
+        circle = PyQt6.QtWidgets.QGraphicsEllipseItem(x-rad,y-rad,rad*2,rad*2)
+        circle.setPen(pg.mkPen(col_edge))
+        circle.setBrush(pg.mkBrush(col_in))
+        return circle
+
     # Reachable Area
-    # qt is stupid and draws from the bottom left corner (xbl, ybl, xrad, yrad)
-    r_max = PyQt6.QtWidgets.QGraphicsEllipseItem(-max_reach+origin[0],-max_reach+origin[1], max_reach*2, max_reach*2)
-    r_max.setPen(pg.mkPen((0, 0, 0, 100)))
-    r_max.setBrush(pg.mkBrush((168, 197, 255, 84)))
-    p1.addItem(r_max)
+    p1.addItem(create_circle(origin, max_reach,[168, 197, 255, 100],[168, 197, 255, 50]))
 
     # Inner Unreachable Area
-    r_min = PyQt6.QtWidgets.QGraphicsEllipseItem(-min_reach+origin[0], -min_reach+origin[1], min_reach * 2,min_reach * 2)
-    r_min.setPen(pg.mkPen((0, 0, 0, 100)))
-    r_min.setBrush(pg.mkBrush((255, 40, 40, 84)))
-    p1.addItem(r_min)
+    p1.addItem(create_circle(origin, min_reach,[100,0,0,100],[255, 40, 40, 50]))
 
     if FK:
-        # Arm 1 Reach
-        reach1 = PyQt6.QtWidgets.QGraphicsEllipseItem(0, 0, 0,0)
-        reach1.setPen(pg.mkPen((0, 0, 0, 100)))
-        reach1.setBrush(pg.mkBrush((168, 216, 255, 84)))
-        p1.addItem(reach1)
-
-        # Arm 2 Reach
-        reach2 = PyQt6.QtWidgets.QGraphicsEllipseItem(0, 0, 0, 0)
-        reach2.setPen(pg.mkPen((0, 0, 0, 100)))
-        reach2.setBrush(pg.mkBrush((255, 218, 173, 84)))
-        p1.addItem(reach2)
-
-        # Arm 3 Reach
-        reach3 = PyQt6.QtWidgets.QGraphicsEllipseItem(0, 0, 0, 0)
-        reach3.setPen(pg.mkPen((0, 0, 0, 100)))
-        reach3.setBrush(pg.mkBrush((173, 255, 187, 84)))
-        p1.addItem(reach3)
-
+        # Visualize each arms 'reach'
+        reach1 = create_circle(origin,0,[0, 0, 0, 100],[168, 216, 255, 84])
+        reach2 = create_circle(origin,0,[0, 0, 0, 100],[255, 218, 173, 84])
+        reach3 = create_circle(origin,0,[0, 0, 0, 100],[173, 255, 187, 84])
+        for circle in (reach1,reach2,reach3):
+            p1.addItem(circle)
         forward = GraphObject([0,0.667,1,1])
 
     if IK_random or IK_path:
-
         analytic_alg = GraphObject([200,0.667,1,1])
         newton_alg = GraphObject([30, 0.667, 1, 1])
         FD_alg = GraphObject([0, 0.667, 1, 1])
@@ -313,6 +307,21 @@ if __name__ == "__main__":
 
         # Draw Setpoint
         s = p1.plot([1],[2], pen=None, symbol="o", symbolSize=9, symbolBrush="#c92629", symbolPen=None)
+    if IK_drag:
+        analytic_alg = GraphObject([200, 0.667, 1, 1])
+        newton_alg = GraphObject([30, 0.667, 1, 1])
+        FD_alg = GraphObject([0, 0.667, 1, 1])
+        JT_alg = GraphObject([138, 0.667, 1, 1])
+        # Color key
+        legend = p1.addLegend(offset=(10, 10))
+        legend.addItem(analytic_alg.get_plot(), "Analytic")
+        legend.addItem(newton_alg.get_plot(), "Newton")
+        legend.addItem(FD_alg.get_plot(), "Forward Dynamics")
+        legend.addItem(JT_alg.get_plot(), "Jacobian Transpose")
+
+        # Draw Setpoint
+        s = pg.TargetItem(pos=(1.0, 1.0), size=9, movable=True)
+        p1.addItem(s)
 
     thetas_fk = []
     hist_len = int(1.1 * window * 1000 / update_rate)
@@ -328,7 +337,16 @@ if __name__ == "__main__":
     destination_time = 0
     start_time = 0
     idx = 0
+
+
+    # def on_move():
+    #     nextTrigger = True
+    def on_move(t):
+        p = t.pos()
+        print(p.x(), p.y())
+        nextTrigger = True
     def update():
+
         global idx
         global window
         global t_now
@@ -351,20 +369,13 @@ if __name__ == "__main__":
         if FK:
             t_hist.append(t_now)
             thetas_fk = np.array((t_now*3,t_now*2,t_now))
-            thetas_deg_fk = np.rad2deg(thetas_fk)
             forward.set_curr(FK_RRR(origin, *thetas_fk, *lengths))
-            t1_hist_fk.append(thetas_deg_fk[0] % 360)
-            t2_hist_fk.append(thetas_deg_fk[1] % 360)
-            t3_hist_fk.append(thetas_deg_fk[2] % 360)
             reach1.setRect(-lengths[0], -lengths[0], 2 * lengths[0], 2 * lengths[0])
             reach2.setRect(forward.get_curr()[0][0] - lengths[1], forward.get_curr()[0][1] - lengths[1], 2 * lengths[1], 2 * lengths[1])
             reach3.setRect(forward.get_curr[1][0] - lengths[2], forward.get_curr()[1][1] - lengths[2], 2 * lengths[2], 2 * lengths[2])
-
             positions_analytic = FK_RRR(origin, *analytic_alg.get_curr(), *lengths)
-
-            # update plot
             analytic_alg.update_values(t_hist, t_now, positions_analytic, analytic_alg.get_curr())
-        if IK_random or IK_path:
+        else:
             if t_now >= nextTrigger:
                 if IK_random:
                     nextTrigger = t_now + 2
@@ -372,7 +383,6 @@ if __name__ == "__main__":
                     start_time = t_now
                     # print(f"Current time: {current_time}, Next setpoint at {nextTrigger}, Animation finished at {destination_time}")
                     setpoint = circ_random_setpoint(min_reach, max_reach)
-
                 if IK_path:
                     nextTrigger = t_now + 0.1
                     destination_time = nextTrigger
@@ -380,17 +390,25 @@ if __name__ == "__main__":
                     # print(f"Current time: {current_time}, Next setpoint at {nextTrigger}, Animation finished at {destination_time}")
                     setpoint = setpoints_array[idx%num_points]
                     idx += 1
+                if IK_drag:
+                    nextTrigger = t_now + 0.1
+                    destination_time = nextTrigger
+                    start_time = t_now
+                    # print(f"Current time: {current_time}, Next setpoint at {nextTrigger}, Animation finished at {destination_time}")
+                    setpoint = s.pos()
+
                 print(f"New Setpoint: ({setpoint})")
-                s.setData(np.array([setpoint]))
+                if not IK_drag:
+                    s.setData(np.array([setpoint]))
                 FD_alg.set_start(FD_alg.get_curr())
                 newton_alg.set_start(newton_alg.get_curr())
                 JT_alg.set_start(JT_alg.get_curr())
                 analytic_alg.set_start(analytic_alg.get_curr())
                 # randomly select between 'elbow up' and 'elbow down'
                 if IK_random and random.uniform(0,1) > 0.5:
-                    a = t1_new_fd, t2_new_fd, t3_new_fd = IK_analytic(setpoint, lengths, True)
+                    a = IK_analytic(setpoint, lengths, True)
                 else:
-                    a = t1_new_fd, t2_new_fd, t3_new_fd = IK_analytic(setpoint, lengths, False)
+                    a = IK_analytic(setpoint, lengths, False)
                 b = IK_newton(setpoint, newton_alg.get_curr(), lengths, 0.80, 400)
                 c = IK_FD(setpoint, FD_alg.get_curr(), lengths, masses, 400)
                 d = IK_Jac_Transpose(setpoint, JT_alg.get_curr(), lengths, 400)
@@ -407,7 +425,7 @@ if __name__ == "__main__":
 
             # Interpolate thetas between setpoints
             time_fraction = np.clip((t_now - start_time) / (destination_time - start_time), 0, 1)
-            if IK_path:
+            if IK_path or IK_drag:
                 eased_time_fraction = time_fraction
             if IK_random:
                 tau = time_fraction
@@ -419,17 +437,19 @@ if __name__ == "__main__":
 
             # Update array values
             t_hist.append(t_now)
-            for plots in (FD_alg,newton_alg,JT_alg,analytic_alg):
+            for plots in (FD_alg, newton_alg, JT_alg, analytic_alg):
                 plots.set_curr(blend(plots.get_start(), plots.get_end(), eased_time_fraction))
                 pos = FK_RRR(origin, *plots.get_curr(), *lengths)
                 plots.update_values(t_hist, t_now, pos, plots.get_curr())
 
-        p2.setXRange(t_now - window, t_now, padding=0.2)
-        p3.setXRange(t_now - window, t_now, padding=0.2)
-        p4.setXRange(t_now - window, t_now, padding=0.2)
+        #scroll the angle vs time plots
+        for plot in (p2,p3,p4):
+            plot.setXRange(t_now - window, t_now, padding=0.2)
 
     timer = pg.QtCore.QTimer()
     timer.timeout.connect(update)
     timer.start(update_rate)
+    # if IK_drag:
+    #    s.sigPositionChanged.connect(on_move)
     p1.setAspectLocked(True)
     pg.exec()
