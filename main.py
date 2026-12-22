@@ -437,10 +437,10 @@ if __name__ == "__main__":
 
             # Update array values
             t_hist.append(t_now)
-            for plots in (FD_alg, newton_alg, JT_alg, analytic_alg):
-                plots.set_curr(blend(plots.get_start(), plots.get_end(), eased_time_fraction))
-                pos = FK_RRR(origin, *plots.get_curr(), *lengths)
-                plots.update_values(t_hist, t_now, pos, plots.get_curr())
+            for arm in (FD_alg, newton_alg, JT_alg, analytic_alg):
+                arm.set_curr(blend(arm.get_start(), arm.get_end(), eased_time_fraction))
+                pos = FK_RRR(origin, *arm.get_curr(), *lengths)
+                arm.update_values(t_hist, t_now, pos, arm.get_curr())
 
         #scroll the angle vs time plots
         for plot in (p2,p3,p4):
